@@ -66,8 +66,8 @@ node tools/trace-report.mjs  # 期末：产学情分析 + 报告素材
 
 | # | 条目 | 首次出现 | 证据 |
 |---|---|---|---|
-| 1 | 例：测试要单跑用 `pnpm vitest run tests/xxx.test.ts`，`pnpm test` 会跑全量、慢 | 第 2 轮 | `package.json` |
-| 2 | | | |
+| 1 | 本项目固定使用 **DSH** 作为编码 agent，不使用 Pi；Pi 专属斜杠命令 `/topic`、`/needs`、`/tdd` 不会出现，改由 DSH 按 `.pi/prompts/` 中对应 `*-full.md` 与 `templates/` 执行课程流程 | 初始化 | 本文件、`.grill.json` |
+| 2 | DSH 没有课程自动插件：`docs/grill/` 盘问记录须由 DSH 人工维护并如实标注记录方式；coding 轨迹用 `node tools/trace-log.mjs --iter N ...` 手工补记纠偏与测试红绿；学生签字只执行 `node tools/approve.mjs N --by 姓名`（AI 不得代签） | 初始化 | `AGENTS.md`、`tools/trace-log.mjs`、`tools/approve.mjs` |
 
 写不进这张表，说明它还不够具体。
 
