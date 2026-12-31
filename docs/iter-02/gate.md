@@ -107,3 +107,5 @@
 ### B3 批准
 
 node tools/approve.mjs 2 --by "胡耀奇 李佳奇"
+
+<!-- gate-approval v1 h:487580bc390612d4 t:2026-12-31 13:40 by:胡耀奇 李佳奇 -->
