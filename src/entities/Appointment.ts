@@ -8,6 +8,9 @@ export class Appointment {
   @Column('varchar', { length: 36 })
   memberId!: string;
 
+  @Column('integer', { unique: true })
+  submissionOrder!: number;
+
   @Column('varchar', { length: 35 })
   appointmentAt!: string;
 

@@ -1,6 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { In } from 'typeorm';
 import { z } from 'zod';
 import { calculateQuote } from './domain/pricing';
+import { earliestPendingForSlot } from './domain/queue';
 import { Appointment } from './entities/Appointment';
 import { Member } from './entities/Member';
 import { createDataSource } from './infra/data-source';
@@ -67,6 +69,43 @@ export async function createApp(
     );
   };
 
+  const reviewAppointment = async (
+    id: string,
+    nextStatus: 'confirmed' | 'rejected',
+  ): Promise<{ code: number; body: Record<string, unknown> }> => {
+    const appointments = ds.getRepository(Appointment);
+    const target = await appointments.findOne({ where: { id } });
+    if (!target) {
+      return { code: 404, body: { reason: 'appointment_not_found' } };
+    }
+    if (target.status !== 'pending') {
+      return { code: 409, body: { reason: 'appointment_not_pending' } };
+    }
+    const sameSlotPending = await appointments.find({
+      where: { appointmentAt: target.appointmentAt, status: 'pending' },
+    });
+    if (earliestPendingForSlot(sameSlotPending, target.appointmentAt) !== target.id) {
+      return { code: 409, body: { reason: 'earlier_pending_application' } };
+    }
+
+    target.status = nextStatus;
+    await appointments.save(target);
+    const occupied = await appointments.count({
+      where: {
+        appointmentAt: target.appointmentAt,
+        status: In(['pending', 'confirmed']),
+      },
+    });
+    return {
+      code: 200,
+      body: {
+        id: target.id,
+        status: target.status,
+        slotRemaining: Math.max(0, 2 - occupied),
+      },
+    };
+  };
+
   app.post('/api/owners/register', async (request, reply) => {
     const parsed = registrationSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -126,9 +165,14 @@ export async function createApp(
     });
     const appointmentAt = new Date(appointmentMs).toISOString();
     const appointments = ds.getRepository(Appointment);
+    const last = await appointments.find({
+      order: { submissionOrder: 'DESC' },
+      take: 1,
+    });
     const appointment = appointments.create({
       id: crypto.randomUUID(),
       memberId: owner.id,
+      submissionOrder: (last[0]?.submissionOrder ?? 0) + 1,
       appointmentAt,
       status: 'pending',
       serviceCode: parsed.data.serviceCode,
@@ -143,7 +187,9 @@ export async function createApp(
       discountApplied: false,
     });
     await appointments.save(appointment);
-    const occupied = await appointments.count({ where: { appointmentAt } });
+    const occupied = await appointments.count({
+      where: { appointmentAt, status: In(['pending', 'confirmed']) },
+    });
 
     return reply.code(201).send({
       id: appointment.id,
@@ -179,6 +225,23 @@ export async function createApp(
       },
     });
   });
+
+  for (const [action, nextStatus] of [
+    ['confirm', 'confirmed'],
+    ['reject', 'rejected'],
+  ] as const) {
+    app.post(`/api/staff/appointments/:id/${action}`, async (request, reply) => {
+      if (!authenticateStaff(request.headers.authorization)) {
+        const owner = await authenticateOwner(request.headers.authorization);
+        return reply
+          .code(owner ? 403 : 401)
+          .send({ reason: owner ? 'forbidden' : 'unauthorized' });
+      }
+      const { id } = request.params as { id: string };
+      const result = await reviewAppointment(id, nextStatus);
+      return reply.code(result.code).send(result.body);
+    });
+  }
 
   app.addHook('onClose', async () => {
     await ds.destroy();
